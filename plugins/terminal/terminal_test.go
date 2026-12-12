@@ -1002,6 +1002,44 @@ func TestMenus(t *testing.T) {
 	}
 }
 
+func TestExternalEditMenu(t *testing.T) {
+	loadLib(t)
+	conn := newPipe()
+	term, err := New(Options{Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	term.Feed([]byte("some text"))
+	tt := newTester(func() {
+		c := ui.Current()
+		ui.Column().Children(func() {
+			ui.Button("Edit terminal").Menu(func(m *ui.Menu) { term.EditMenu(m, c, true) })
+			show(term)
+		})
+	}, 400, 200)
+	t.Cleanup(tt.Close)
+	choose := func(item string) {
+		t.Helper()
+		if err := tt.Click("Edit terminal"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choose("Select All")
+	choose("Copy")
+	if got := tt.Clipboard(); got != "some text" {
+		t.Errorf("Copy copied %q", got)
+	}
+	tt.SetClipboard("pasted")
+	choose("Paste")
+	if got := conn.take(term); got != "pasted" {
+		t.Errorf("Paste sent %q", got)
+	}
+}
+
 func TestCopyOnSelect(t *testing.T) {
 	loadLib(t)
 	for _, on := range []CopyOnSelect{CopyOnSelectNone, CopyOnSelectClipboard} {

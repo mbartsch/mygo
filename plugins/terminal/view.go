@@ -1072,17 +1072,35 @@ func (v *view) menu(m *ui.Menu) {
 		v.rightClicked(action)
 		return
 	}
+	v.editMenu(m, text, selected, true)
+	m.Separator()
+	// Clear clears as ⌘K does, as Ghostty's: clearing the scrollback
+	// alone would change nothing on the screen.
+	v.menuItem(m, l10n.In(v.c.Locale()).ClearTerminal(), ActionClearScreen).Disabled(alt).OnClick(func() { v.clearScreen() })
+}
+
+// EditMenu adds Copy, Paste and Select All to a menu outside the terminal view.
+// Call it on the UI thread with the menu window's context.
+// Set canPaste to false to disable Paste.
+func (t *Terminal) EditMenu(m *ui.Menu, c *ui.Context, canPaste bool) {
+	t.mu.Lock()
+	text, selected := "", false
+	if t.term != nil {
+		text, selected = t.term.SelectionText()
+	}
+	t.mu.Unlock()
+	v := &view{t: t, c: c}
+	v.editMenu(m, text, selected, canPaste)
+}
+
+func (v *view) editMenu(m *ui.Menu, text string, selected, canPaste bool) {
 	tx := l10n.In(v.c.Locale())
 	v.menuItem(m, tx.Copy(), ActionCopy).Disabled(!selected || text == "").OnClick(func() {
 		v.c.Clipboard().SetText(text)
 		v.copied(text, CopyUser)
 	})
-	v.menuItem(m, tx.Paste(), ActionPaste).OnClick(func() { v.paste() })
+	v.menuItem(m, tx.Paste(), ActionPaste).Disabled(!canPaste).OnClick(func() { v.paste() })
 	v.menuItem(m, tx.SelectAll(), ActionSelectAll).OnClick(v.selectAll)
-	m.Separator()
-	// Clear clears as ⌘K does, as Ghostty's: clearing the scrollback
-	// alone would change nothing on the screen.
-	v.menuItem(m, tx.ClearTerminal(), ActionClearScreen).Disabled(alt).OnClick(func() { v.clearScreen() })
 }
 
 // rightClicked does what a secondary click does other than the menu.
@@ -1699,7 +1717,7 @@ func (v *view) selectAll() {
 		v.c.Clipboard().SetText(text)
 		v.copied(text, CopySelect)
 	}
-	v.invalidate()
+	t.redraw()
 }
 
 // cellAt returns the cell under a point of the element, in DIPs, within
