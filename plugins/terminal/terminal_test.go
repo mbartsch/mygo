@@ -1012,10 +1012,9 @@ func TestExternalEditMenu(t *testing.T) {
 	defer term.Close()
 	term.Feed([]byte("some text"))
 	tt := newTester(func() {
-		c := ui.Current()
-		ui.Column().Children(func() {
-			ui.Button("Edit terminal").Menu(func(m *ui.Menu) { term.EditMenu(m, c, true) })
-			show(term)
+		ui.Column().Style(fill).Children(func() {
+			ui.Button("Edit terminal").Menu(term.EditMenu)
+			View(term).Style(style.Of(style.Width(style.Fill), style.Grow(1)))
 		})
 	}, 400, 200)
 	t.Cleanup(tt.Close)
@@ -1028,7 +1027,20 @@ func TestExternalEditMenu(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Copy is disabled while nothing is selected.
+	if err := tt.Click("Edit terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Copy"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("Copy with nothing selected: %v, want disabled", err)
+	}
+	before := tt.Image()
 	choose("Select All")
+	// The terminal shows the selection, though its view was not the
+	// menu's.
+	if bytes.Equal(tt.Image().Pix, before.Pix) {
+		t.Error("Select All from another menu left the terminal unpainted")
+	}
 	choose("Copy")
 	if got := tt.Clipboard(); got != "some text" {
 		t.Errorf("Copy copied %q", got)
@@ -1037,6 +1049,15 @@ func TestExternalEditMenu(t *testing.T) {
 	choose("Paste")
 	if got := conn.take(term); got != "pasted" {
 		t.Errorf("Paste sent %q", got)
+	}
+	// Once the program ended, Paste is disabled.
+	conn.Close()
+	wait.For(t, "Done", term.Done())
+	if err := tt.Click("Edit terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Paste"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("Paste after the program ended: %v, want disabled", err)
 	}
 }
 
